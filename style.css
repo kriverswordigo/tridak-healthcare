@@ -299,6 +299,7 @@
   .form-status{margin-top:14px;font-size:.92rem;border-radius:10px;padding:12px 14px;display:none}
   .form-status.ok{display:block;background:#eaf6ee;color:#1c6b3a;border:1px solid #bfe3cb}
   .form-status.err{display:block;background:#fdeceb;color:#8a2b23;border:1px solid #f3c9c5}
+  .form-status.wait{display:block;background:#f3f0e6;color:#5b4a12;border:1px solid #e3d9bd}
 
   /* Home service cards link */
   a.service{display:block;text-decoration:none;color:inherit}

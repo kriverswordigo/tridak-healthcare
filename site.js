@@ -107,6 +107,7 @@
     var endpoint = (form.getAttribute("action") || "").trim();
     var btn = form.querySelector('button[type="submit"]');
     var live = endpoint && endpoint.indexOf("REPLACE") === -1;
+    var ajaxUrl = endpoint.replace("https://formsubmit.co/", "https://formsubmit.co/ajax/");
 
     if (!live && btn) {
       btn.textContent = "Send on WhatsApp";
@@ -151,36 +152,70 @@
         return;
       }
 
+      var service = (d.get("service") || "").toString().trim();
+      var payload = {
+        name: name,
+        organisation: (d.get("organisation") || "").toString().trim(),
+        phone: (d.get("phone") || "").toString().trim(),
+        email: email,
+        service: service,
+        message: message,
+        "Page sent from": location.pathname + location.hash,
+        _subject: (d.get("_subject") || "Website enquiry").toString(),
+        _template: "table",
+        _captcha: "false",
+        _replyto: email
+      };
+
+      function sendOnce() {
+        var controller = window.AbortController ? new AbortController() : null;
+        var timer = controller ? setTimeout(function () { controller.abort(); }, 25000) : null;
+        return fetch(ajaxUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller ? controller.signal : undefined
+        }).then(function (r) {
+          if (timer) clearTimeout(timer);
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            return { status: r.status, ok: r.ok, body: j };
+          });
+        }, function (err) {
+          if (timer) clearTimeout(timer);
+          throw err;
+        });
+      }
+
       if (btn) {
         btn.disabled = true;
         btn.dataset.label = btn.textContent;
         btn.textContent = "Sending...";
       }
-      fetch(endpoint, {
-        method: "POST",
-        body: d,
-        headers: { Accept: "application/json" }
-      })
-        .then(function (r) {
-          if (r.ok) {
-            form.reset();
-            setStatus(form, "ok", "Thank you. Your enquiry has reached us and we will get back to you shortly.");
-          } else {
-            return r.json().then(function (j) {
-              var msg = (j && j.errors && j.errors.length) ? j.errors.map(function (x) { return x.message; }).join(", ") : "Something went wrong.";
-              setStatus(form, "err", msg + " Please call us on 70179 46868 instead.");
-            });
-          }
-        })
-        .catch(function () {
-          setStatus(form, "err", "We could not send that. Please call or WhatsApp 70179 46868.");
-        })
-        .then(function () {
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = btn.dataset.label || "Send enquiry";
-          }
-        });
+      setStatus(form, "wait", "Sending your enquiry...");
+
+      sendOnce().catch(function () {
+        setStatus(form, "wait", "Still sending, one more try...");
+        return sendOnce();
+      }).then(function (res) {
+        var ok = res.ok && res.body && (res.body.success === "true" || res.body.success === true || res.body.ok === true);
+        if (ok) {
+          form.reset();
+          setStatus(form, "ok", "Thank you. Your enquiry has reached us and we will get back to you shortly.");
+        } else if (res.status === 400) {
+          setStatus(form, "err", (res.body && res.body.error ? res.body.error : "Please check the details and try again."));
+        } else if (res.status === 429) {
+          setStatus(form, "err", (res.body && res.body.error) || "Too many messages just now. Please call us on 70179 46868.");
+        } else {
+          setStatus(form, "err", "We could not send that just now. Please call or WhatsApp 70179 46868, or try again in a minute.");
+        }
+      }).catch(function () {
+        setStatus(form, "err", "We could not reach the server. Please call or WhatsApp 70179 46868.");
+      }).then(function () {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = btn.dataset.label || "Send enquiry";
+        }
+      });
     });
   });
 })();
